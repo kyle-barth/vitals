@@ -5,6 +5,14 @@ Notable changes to Vitals are listed here. Version numbers follow
 
 ## [Unreleased]
 
+### Added
+
+- Core temperature on PCs without AMD Software, on Gigabyte boards whose BIOS
+  reports it. When AMD's library is missing, the helper asks the BIOS for the
+  CPU sensor over WMI, the query Gigabyte's own fan software uses. It needs no
+  extra driver, and gives whole degrees without package power, so CPU power
+  keeps its usual source. The first known board is the X570 I AORUS PRO WIFI.
+
 ## [0.7.0] - 2026-11-13
 
 ### Added

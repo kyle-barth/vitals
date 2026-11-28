@@ -168,12 +168,14 @@ Windows has no standard API for this. On Intel CPUs it can only be read through 
 - 🟢 **Click that reading** for the true core temperature, labelled "CPU". This starts a small helper with admin rights. Windows normally shows a UAC prompt, but if prompts are turned off it happens silently, so the click is the only consent.
 - 🔁 **It repeats at each launch** until a prompt is declined. To stop it, set `core_temp=0` in `%APPDATA%\Vitals\settings.ini`. When Windows starts Vitals at sign-in, it waits for a click instead.
 - ⚠️ **It relies on an undocumented AMD export** in `Platform.dll`, worked out on a 9800X3D, so an AMD Software update could change it. Every field is range-checked, so the reading would stay on the I/O die rather than show a wrong number.
+- 🧩 **Without AMD Software**, on a Gigabyte board Vitals knows, the helper asks the BIOS for the CPU sensor's temperature instead. This uses the WMI query Gigabyte's own fan software uses, and needs no AMD software or extra driver. It gives whole degrees and no package power. So far the only known board is the X570 I AORUS PRO WIFI, because Gigabyte numbers its sensors differently on each board.
 
 ## 🔒 Security
 
 - 👤 The main app never runs elevated
 - 📡 The helper only sends one reading per second down a one-way pipe, and exits as soon as the pipe closes
 - 📁 It loads AMD's DLL by full path from Program Files, which only administrators can write to
+- 🌡️ On a Gigabyte board it calls only the BIOS's temperature query. The same WMI class has methods that write to hardware and change voltages, and Vitals never calls them
 - 🧱 The exe resolves its DLLs from System32 only, so a malicious DLL sitting in Downloads can't run inside it. That includes AMD's `atiadlxx.dll` and NVIDIA's `nvml.dll`, which their drivers install there.
 
 ## 🖥️ Hardware

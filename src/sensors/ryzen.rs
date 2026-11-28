@@ -22,6 +22,8 @@ use windows::Win32::System::LibraryLoader::{
 use windows::Win32::UI::Shell::{FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
 use windows::core::{HSTRING, s, w};
 
+use super::CoreReading;
+
 const OFFSET_PACKAGE_LIMIT: usize = 0x10;
 const OFFSET_PACKAGE_POWER: usize = 0x14;
 const OFFSET_PEAK_VOLTAGE: usize = 0x80;
@@ -30,14 +32,6 @@ const REPORT_LEN: usize = 0x98;
 
 /// Larger than the report, in case a later version writes more than this one.
 const BUFFER_LEN: usize = 4096;
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CoreReading {
-    pub temp_c: f32,
-    pub package_w: f32,
-    /// The package power limit (PPT), which shows how near the limit it runs.
-    pub limit_w: f32,
-}
 
 /// Decodes AMD's report, rejecting anything that is not physically plausible.
 pub fn parse(report: &[u8]) -> Option<CoreReading> {
@@ -56,8 +50,8 @@ pub fn parse(report: &[u8]) -> Option<CoreReading> {
         && (5.0..=125.0).contains(&temp_c);
     plausible.then_some(CoreReading {
         temp_c,
-        package_w,
-        limit_w: limit,
+        package_w: Some(package_w),
+        limit_w: Some(limit),
     })
 }
 
@@ -124,8 +118,8 @@ mod tests {
     fn parses_a_real_shaped_report() {
         let reading = parse(&report(162.0, 100.07, 1.296, 88.381)).unwrap();
         assert!((reading.temp_c - 88.381).abs() < 0.001);
-        assert!((reading.package_w - 100.07).abs() < 0.001);
-        assert!((reading.limit_w - 162.0).abs() < 0.001);
+        assert!((reading.package_w.unwrap() - 100.07).abs() < 0.001);
+        assert!((reading.limit_w.unwrap() - 162.0).abs() < 0.001);
     }
 
     #[test]

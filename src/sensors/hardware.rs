@@ -46,7 +46,7 @@ use crate::specs::{
 };
 
 const CPU_KEY: PCWSTR = w!(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
-const BIOS_KEY: PCWSTR = w!(r"HARDWARE\DESCRIPTION\System\BIOS");
+pub(super) const BIOS_KEY: PCWSTR = w!(r"HARDWARE\DESCRIPTION\System\BIOS");
 const WINDOWS_KEY: PCWSTR = w!(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
 const NVIDIA: u32 = 0x10DE;
 const GIB: u64 = 1024 * 1024 * 1024;
@@ -78,7 +78,7 @@ pub fn read() -> Facts {
 
 /// Unused strings in firmware often hold spaces, so they are trimmed and
 /// dropped when empty.
-fn reg_string(key: PCWSTR, value: PCWSTR) -> Option<String> {
+pub(super) fn reg_string(key: PCWSTR, value: PCWSTR) -> Option<String> {
     let mut size = 0u32;
     // SAFETY: the first call only reports the size. The buffer is then sized
     // in u16s to hold it, and the strings are valid for both calls.
