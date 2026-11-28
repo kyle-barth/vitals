@@ -2,6 +2,7 @@
 //! the latest to the UI, so a slow driver call can never stall the window.
 
 pub mod adl;
+pub mod gigabyte;
 pub mod hardware;
 pub mod io;
 pub mod nvml;
@@ -20,6 +21,17 @@ use crate::apps::Capacity;
 use crate::helper::CoreLink;
 use crate::metrics::{Absent, CoreStatus, MetricId, Snapshot};
 use system::CpuVendor;
+
+/// One core temperature reading, from the elevated helper.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CoreReading {
+    pub temp_c: f32,
+    /// Package power, when the source reports it. AMD's library does, and a
+    /// motherboard sensor does not.
+    pub package_w: Option<f32>,
+    /// The package power limit (PPT), which shows how near the limit it runs.
+    pub limit_w: Option<f32>,
+}
 
 /// One reading from whichever GPU library this PC has.
 #[derive(Clone, Copy, Debug, Default)]
@@ -247,8 +259,8 @@ impl Sources {
         match reading.filter(|_| status == CoreStatus::Running) {
             Some(r) => {
                 s.set(MetricId::CpuTemp, Some(r.temp_c));
-                s.set(MetricId::CpuPower, Some(r.package_w));
-                s.cpu_power_limit = Some(r.limit_w);
+                s.set(MetricId::CpuPower, r.package_w.or(self.smoothed_power));
+                s.cpu_power_limit = r.limit_w;
             }
             None => s.set(MetricId::CpuPower, self.smoothed_power),
         }

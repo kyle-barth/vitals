@@ -38,7 +38,9 @@ use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::metrics::CoreStatus;
-use crate::sensors::ryzen::{CoreReading, RyzenMaster};
+use crate::sensors::CoreReading;
+use crate::sensors::gigabyte::BoardSensor;
+use crate::sensors::ryzen::RyzenMaster;
 
 /// The command-line switch that runs this exe as the helper.
 pub const ARG: &str = "--cpu-helper";
@@ -62,12 +64,35 @@ fn is_valid_pipe_name(name: &str) -> bool {
         .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Where the helper reads core temperature from.
+enum Source {
+    /// AMD's library, which also reports package power and its limit.
+    Amd(RyzenMaster),
+    /// The motherboard's own CPU sensor, for PCs without AMD Software.
+    Board(BoardSensor),
+}
+
+impl Source {
+    fn load() -> Option<Self> {
+        RyzenMaster::load()
+            .map(Self::Amd)
+            .or_else(|| BoardSensor::load().map(Self::Board))
+    }
+
+    fn read(&self) -> Option<CoreReading> {
+        match self {
+            Self::Amd(amd) => amd.read(),
+            Self::Board(board) => board.read(),
+        }
+    }
+}
+
 /// Runs the elevated helper until the UI closes the pipe. Returns the exit code.
 pub fn run(pipe_name: &str) -> i32 {
     if !is_valid_pipe_name(pipe_name) {
         return EXIT_BAD_ARGUMENT;
     }
-    let Some(ryzen) = RyzenMaster::load() else {
+    let Some(source) = Source::load() else {
         return EXIT_UNSUPPORTED;
     };
 
@@ -93,7 +118,7 @@ pub fn run(pipe_name: &str) -> i32 {
 
     let mut failures = 0;
     loop {
-        let Some(reading) = ryzen.read() else {
+        let Some(reading) = source.read() else {
             failures += 1;
             if failures >= MAX_FAILURES {
                 return EXIT_UNSUPPORTED;
@@ -112,19 +137,23 @@ pub fn run(pipe_name: &str) -> i32 {
     }
 }
 
+/// A reading the source does not report travels as NaN, so the record keeps
+/// its fixed size.
 fn encode(r: CoreReading) -> [u8; RECORD_LEN] {
     let mut bytes = [0u8; RECORD_LEN];
     bytes[..4].copy_from_slice(&r.temp_c.to_le_bytes());
-    bytes[4..8].copy_from_slice(&r.package_w.to_le_bytes());
-    bytes[8..].copy_from_slice(&r.limit_w.to_le_bytes());
+    bytes[4..8].copy_from_slice(&r.package_w.unwrap_or(f32::NAN).to_le_bytes());
+    bytes[8..].copy_from_slice(&r.limit_w.unwrap_or(f32::NAN).to_le_bytes());
     bytes
 }
 
 fn decode(bytes: &[u8; RECORD_LEN]) -> CoreReading {
+    let optional =
+        |b: &[u8]| Some(f32::from_le_bytes(b.try_into().unwrap())).filter(|v| v.is_finite());
     CoreReading {
         temp_c: f32::from_le_bytes(bytes[..4].try_into().unwrap()),
-        package_w: f32::from_le_bytes(bytes[4..8].try_into().unwrap()),
-        limit_w: f32::from_le_bytes(bytes[8..].try_into().unwrap()),
+        package_w: optional(&bytes[4..8]),
+        limit_w: optional(&bytes[8..]),
     }
 }
 
@@ -318,8 +347,18 @@ mod tests {
     fn records_round_trip() {
         let reading = CoreReading {
             temp_c: 88.5,
-            package_w: 101.25,
-            limit_w: 162.0,
+            package_w: Some(101.25),
+            limit_w: Some(162.0),
+        };
+        assert_eq!(decode(&encode(reading)), reading);
+    }
+
+    #[test]
+    fn a_temperature_without_power_round_trips() {
+        let reading = CoreReading {
+            temp_c: 84.0,
+            package_w: None,
+            limit_w: None,
         };
         assert_eq!(decode(&encode(reading)), reading);
     }
